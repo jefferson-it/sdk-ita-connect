@@ -1,0 +1,2 @@
+# React / TypeScript — cliente público
+Copie ConnectApp.tsx para uma aplicação React com o SDK instalado por referência local ao pacote compilado. Crie um cliente público no ITA e registre a URI HTTPS exata (loopback HTTP é aceito no desenvolvimento). Passe clientId, issuer e redirectURI; renderize o componente também na rota de retorno. Não inclua segredo. O estado/PKCE temporário fica no sessionStorage e os tokens em memória; o ID token é validado pelo SDK. O exemplo não substitui uma sessão de produção no backend.
