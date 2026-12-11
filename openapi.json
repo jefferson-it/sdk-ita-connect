@@ -2082,6 +2082,10 @@
           },
           "author_username": {
             "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -2126,6 +2130,10 @@
           },
           "body": {
             "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -2304,12 +2312,44 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 5000
+          },
+          "document": {
+            "type": "string",
+            "maxLength": 49152,
+            "description": "JSON-encoded validated editor document; no media, links or private metadata."
+          },
+          "post_type": {
+            "type": "string",
+            "enum": [
+              "blog"
+            ]
+          },
+          "base_updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
-        "required": [
-          "body"
-        ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "body"
+            ]
+          },
+          {
+            "required": [
+              "document",
+              "post_type",
+              "title"
+            ]
+          },
+          {
+            "required": [
+              "document",
+              "base_updated_at"
+            ]
+          }
+        ]
       },
       "WriteComment": {
         "type": "object",

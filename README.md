@@ -35,3 +35,13 @@ Importe ITAOAuth e delegatedTokenSource. Crie ITAOAuth com clientId, issuer e re
 ## Exemplos
 
 [Node](examples/node.mjs), [TypeScript](examples/typescript.ts), [React](examples/react/README.md), [Expo](examples/expo/README.md), [backend próprio e demo](examples/demo/README.md).
+
+### Documentos estruturados
+
+Com o escopo autorizado `posts:write`, aplicativos podem criar blogs com
+`posts.create({title, post_type: 'blog', document}, options)` e editar seus
+próprios blogs com `posts.update(uuid, {document, base_updated_at}, options)`.
+O documento tipado é serializado pelo SDK. Use o `updated_at` retornado
+pelo servidor como revisão base; em conflito, recarregue e reconcilie.
+O AST delegado é restrito a nós e marcas seguros; referências privadas,
+mídias e dados internos de RPG não são liberados pelo escopo.

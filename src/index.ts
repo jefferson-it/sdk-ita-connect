@@ -5,9 +5,21 @@ export interface Community {
 }
 export interface Publication {
   uuid: string; type: 'blog' | 'note' | 'wiki' | 'photo' | 'video';
-  title: string; summary: string; published_at: string; author_username: string;
+  title: string; summary: string; published_at: string; updated_at?: string; author_username: string;
 }
 export interface PublicationDetail extends Publication { body: string }
+export interface EditorNode {
+  type: 'doc' | 'paragraph' | 'heading' | 'blockquote' | 'bulletList' | 'orderedList' | 'listItem' | 'codeBlock' | 'text' | 'hardBreak' | 'table' | 'tableRow' | 'tableCell' | 'tabs' | 'tabPanel';
+  text?: string;
+  attrs?: {level?:number; text_align?:'left'|'center'|'right'|'justify'; direction?:'ltr'|'rtl'; presentation?:'info'|'tip'|'warning'|'danger'|'collapse'; label?:string; header?:boolean};
+  marks?: {type:'bold'|'italic'|'underline'|'strike'|'code'|'spoiler'|'quote'|'textStyle'|'highlight'; attrs?:{color:string}}[];
+  content?: EditorNode[];
+}
+export type CreatePostInput = {title?:string;body:string} | {title:string;document:EditorNode;post_type:'blog'};
+export type EditPostInput = {title?:string;body:string} | {title?:string;document:EditorNode;base_updated_at:string};
+function postPayload(input: CreatePostInput | EditPostInput) {
+  return 'document' in input ? {...input,document:JSON.stringify(input.document)} : input;
+}
 export interface Comment {
   uuid: string; parent_uuid: string | null; content: string; created_at: string; author_username: string;
 }
@@ -116,9 +128,9 @@ export class ITAConnect {
   readonly posts = {
     list: (options?: PageOptions) => this.get<Page<Publication>>('/posts', options),
     get: (id: string, signal?: AbortSignal) => this.get<PublicationDetail>('/posts/' + resourceID(id), { signal }),
-    update:(id:string,input:{title?:string;body:string},options:WriteOptions)=>this.write('/posts/'+resourceID(id),'PATCH',input,options),
-    create: (data: {title?:string;body:string}, options:WriteOptions) => this.write('/posts','POST',data,options),
-    edit: (id:string,data:{title?:string;body:string},options:WriteOptions)=>this.write('/posts/'+resourceID(id),'PATCH',data,options),
+    update:(id:string,input:EditPostInput,options:WriteOptions)=>this.write('/posts/'+resourceID(id),'PATCH',postPayload(input),options),
+    create: (data: CreatePostInput, options:WriteOptions) => this.write('/posts','POST',postPayload(data),options),
+    edit: (id:string,data:EditPostInput,options:WriteOptions)=>this.write('/posts/'+resourceID(id),'PATCH',postPayload(data),options),
     delete: (id:string,options:WriteOptions)=>this.write('/posts/'+resourceID(id),'DELETE',{},options),
     react: (id:string,options:WriteOptions)=>this.write('/posts/'+resourceID(id)+'/reaction','POST',{},options),
     report: (id:string,data:{category:string;description:string},options:WriteOptions)=>this.write('/posts/'+resourceID(id)+'/report','POST',data,options),
