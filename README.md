@@ -45,3 +45,6 @@ O documento tipado é serializado pelo SDK. Use o `updated_at` retornado
 pelo servidor como revisão base; em conflito, recarregue e reconcilie.
 O AST delegado é restrito a nós e marcas seguros; referências privadas,
 mídias e dados internos de RPG não são liberados pelo escopo.
+
+### Linked identities (ITA 4.1)
+Opt in using `oauth.authorize(scopes, { multiIdentity: true })`. After callback, call `oauth.exchangeIdentities(callbackURL, request)`, which verifies each ID token independently and returns separate token/identity pairs. Store and revoke each pair by its verified subject. Do not merge credentials. The server must support this extension; ordinary OAuth remains unchanged.

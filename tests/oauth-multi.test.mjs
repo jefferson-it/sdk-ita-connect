@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {ITAOAuth} from '../dist/oauth.js';
+import {webcrypto} from 'node:crypto';
+const oauth=new ITAOAuth({clientId:'client',redirectURI:'https://example.com/callback',crypto:webcrypto});
+test('multi identity is explicit and preserves PKCE/state',async()=>{
+ const request=await oauth.authorize(['profile'],{multiIdentity:true});
+ const url=new URL(request.url);
+ assert.equal(url.searchParams.get('ita_multi_identity'),'1');
+ assert.equal(url.searchParams.get('state'),request.state);
+ assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+ const callback=new URL(request.redirectURI);
+ callback.searchParams.set('state',request.state);callback.searchParams.set('iss',oauth.issuer);callback.searchParams.set('code','first');
+ callback.searchParams.set('ita_additional_codes',JSON.stringify(['first']));
+ await assert.rejects(oauth.exchangeIdentities(callback.href,request),/invalid_multi_identity_callback/);
+ await assert.rejects(oauth.exchange(callback.href,request),/use_exchange_identities/);
+ const normal=await oauth.authorize(['profile']);
+ callback.searchParams.set('state',normal.state);
+ await assert.rejects(oauth.exchange(callback.href,normal),/invalid_multi_identity_callback/);
+});

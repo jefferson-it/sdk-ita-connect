@@ -5,7 +5,7 @@ export interface OAuthOptions {
  clientId:string; redirectURI:string; issuer?:string; resource?:string; clientSecret?:string;
  fetch?:typeof globalThis.fetch; crypto?:Crypto;
 }
-export interface AuthorizationRequest { url:string; state:string; nonce:string; verifier:string; redirectURI:string; createdAt:number }
+export interface AuthorizationRequest { url:string; state:string; nonce:string; verifier:string; redirectURI:string; createdAt:number; multiIdentity?:boolean }
 export interface OAuthTokens { access_token:string; token_type:'Bearer'; expires_in:number; scope:string; refresh_token?:string; id_token?:string }
 export interface Identity { iss:string; sub:string; aud:string|string[]; iat:number; exp:number; nonce:string; at_hash:string }
 const encoder=new TextEncoder();
@@ -38,14 +38,15 @@ export class ITAOAuth {
   if(!this.crypto?.subtle)throw new Error('web_crypto_required');
  }
  private random(){return b64url(this.crypto.getRandomValues(new Uint8Array(32)));}
- async authorize(scopes:OAuthScope[]):Promise<AuthorizationRequest>{
+ async authorize(scopes:OAuthScope[], options:{multiIdentity?:boolean}={}):Promise<AuthorizationRequest>{
   const state=this.random(),nonce=this.random(),verifier=this.random();
   const challenge=b64url(new Uint8Array(await this.crypto.subtle.digest('SHA-256',encoder.encode(verifier))));
   const url=new URL(this.issuer+'/authorize');
   const values:Record<string,string>={client_id:this.options.clientId,redirect_uri:this.options.redirectURI,response_type:'code',scope:[...new Set(['openid',...scopes])].join(' '),state,nonce,code_challenge:challenge,code_challenge_method:'S256'};
   if(this.options.resource)values.resource=this.options.resource;
+  if(options.multiIdentity)values.ita_multi_identity='1';
   for(const [key,value] of Object.entries(values))url.searchParams.set(key,value);
-  return {url:url.toString(),state,nonce,verifier,redirectURI:this.options.redirectURI,createdAt:Date.now()};
+  return {url:url.toString(),state,nonce,verifier,redirectURI:this.options.redirectURI,createdAt:Date.now(),multiIdentity:options.multiIdentity===true};
  }
  private async form(path:string,body:URLSearchParams,signal?:AbortSignal):Promise<Response>{
   const headers:Record<string,string>={'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'};
@@ -53,12 +54,41 @@ export class ITAOAuth {
   else body.set('client_id',this.options.clientId);
   return this.requestFetch(this.issuer+path,{method:'POST',headers,body,credentials:'omit',redirect:'error',cache:'no-store',signal});
  }
- async exchange(callback:string,request:AuthorizationRequest,signal?:AbortSignal):Promise<{tokens:OAuthTokens;identity:Identity}>{
+ private callbackCodes(callback:string,request:AuthorizationRequest):string[]{
   const url=callbackURL(callback),expected=callbackURL(this.options.redirectURI);
   if(Date.now()-request.createdAt>600000||request.createdAt>Date.now()||request.redirectURI!==this.options.redirectURI||url.origin!==expected.origin||url.pathname!==expected.pathname||url.searchParams.getAll('state').length!==1||url.searchParams.get('state')!==request.state||url.searchParams.getAll('iss').length!==1||url.searchParams.get('iss')!==this.issuer)throw new Error('invalid_oauth_callback');
   for(const [key,value] of expected.searchParams)if(url.searchParams.get(key)!==value)throw new Error('invalid_oauth_callback');
   const error=url.searchParams.get('error');if(error)throw new Error(error);
   const code=url.searchParams.get('code');if(!code||url.searchParams.getAll('code').length!==1)throw new Error('missing_code');
+  const extra=url.searchParams.getAll('ita_additional_codes');
+  if(extra.length>1 || (extra.length&&!request.multiIdentity))throw new Error('invalid_multi_identity_callback');
+  const codes:unknown=extra.length?JSON.parse(extra[0]!):[];
+  if(!Array.isArray(codes)||codes.length>2||codes.some(c=>typeof c!=='string'||!c||c.length>512)||new Set([code,...codes]).size!==codes.length+1)throw new Error('invalid_multi_identity_callback');
+  return [code,...codes] as string[];
+ }
+ async exchange(callback:string,request:AuthorizationRequest,signal?:AbortSignal):Promise<{tokens:OAuthTokens;identity:Identity}>{
+  if(request.multiIdentity)throw new Error('use_exchange_identities');
+  return this.exchangeCode(this.callbackCodes(callback,request)[0]!,request,signal);
+ }
+ async exchangeIdentities(callback:string,request:AuthorizationRequest,signal?:AbortSignal):Promise<{tokens:OAuthTokens;identity:Identity}[]>{
+  if(!request.multiIdentity)throw new Error('multi_identity_not_requested');
+  const codes=this.callbackCodes(callback,request);
+  const results:{tokens:OAuthTokens;identity:Identity}[]=[];
+  const subjects=new Set<string>();
+  try{
+   for(const code of codes){
+    const result=await this.exchangeCode(code,request,signal);
+    results.push(result);
+    if(subjects.has(result.identity.sub))throw new Error('duplicate_identity');
+    subjects.add(result.identity.sub);
+   }
+   return results;
+  }catch(error){
+   await Promise.allSettled(results.map(r=>this.revoke(r.tokens.refresh_token??r.tokens.access_token)));
+   throw error;
+  }
+ }
+ private async exchangeCode(code:string,request:AuthorizationRequest,signal?:AbortSignal):Promise<{tokens:OAuthTokens;identity:Identity}>{
   const body=new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:request.redirectURI,code_verifier:request.verifier});
   if(this.options.resource)body.set('resource',this.options.resource);
   const tokens=await responseJSON<OAuthTokens>(await this.form('/token',body,signal));
